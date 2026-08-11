@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import reflex as rx
 
-from valoric.ui.theme import PALETTE, RADIUS, SHADOW, SPACE, font
+from valoric.ui.theme import PALETTE, RADIUS, SHADOW, SPACE, font, gap
 
 
 # ── Primitives ────────────────────────────────────────────────────────────
@@ -36,9 +36,14 @@ def page_container(*children, **kwargs) -> rx.Component:
 def heading(text: str, size: str = "f3", weight: str = "700",
             color: str = "text", **kwargs) -> rx.Component:
     """Display heading. Large, tight line-height, strong weight."""
+    # Reflex 0.9 uses the "1"–"9" size scale (9 = largest). Map our f-scale to it.
+    _size_map = {
+        "f1": "9", "f2": "8", "f3": "7", "f4": "6",
+        "f5": "5", "f6": "4", "f7": "3",
+    }
     return rx.heading(
         text,
-        size="3xl" if size in ("f1", "f2") else "2xl" if size == "f3" else "xl",
+        size=_size_map.get(size, "5"),
         font_family=font(size, weight, color)["font_family"],
         font_weight=weight,
         color=PALETTE[color],
@@ -129,9 +134,12 @@ def badge(text: str, tone: str = "neutral") -> rx.Component:
     )
 
 
-def signal_bar(value: float, max_value: float = 5.0, tone: str = "positive") -> rx.Component:
-    """A thin progress-like bar for scores (reliability, value). value/max."""
-    pct = max(0, min(100, (value / max_value) * 100))
+def signal_bar(pct: rx.Var, tone: str = "positive") -> rx.Component:
+    """A thin progress-like bar for scores. pct is a Reflex Var (0–100).
+
+    The percentage must be computed by the caller as a Var (e.g.
+    `(frame.reliability_score / 5.0) * 100`) because max/min on a Var raises
+    VarTypeError — Reflex can't convert a Var to bool inside Python logic."""
     color = PALETTE.get(tone, PALETTE["accent"])
     return rx.box(
         rx.box(width=f"{pct}%", height="100%", bg=color),
@@ -212,7 +220,7 @@ def stat_tile(label_: str, value: str, sub: str = "", tone: str = "text") -> rx.
             rx.box(),
         ),
         align_items="start",
-        spacing=SPACE["1"],
+        spacing=gap("1"),
         padding=SPACE["4"],
         bg=PALETTE["bg-subtle"],
         border_radius=RADIUS["md"],

@@ -105,6 +105,26 @@ class State(rx.State):
 
     # ── Actions ────────────────────────────────────────────────────────────
 
+    # ── Explicit setters (version-proof: not all auto-gen in Reflex 0.9.8) ─
+    def set_query(self, value: str) -> None:
+        self.query = value
+
+    def set_aspiration_filter(self, value: str) -> None:
+        self.aspiration_filter = value
+
+    def set_drivetrain_filter(self, value: str) -> None:
+        self.drivetrain_filter = value
+
+    def set_max_budget(self, value: int | list) -> None:
+        # Reflex range slider delivers a list; normalize to scalar.
+        self.max_budget = int(value[0] if isinstance(value, list) else value)
+
+    def set_min_reliability(self, value: float | list) -> None:
+        self.min_reliability = float(value[0] if isinstance(value, list) else value)
+
+    def set_only_200k(self, value: bool) -> None:
+        self.only_200k = value
+
     def toggle_select(self, vehicle_id: str) -> None:
         """Add/remove a vehicle from the comparison set (max 4)."""
         if vehicle_id in self.selected_ids:
@@ -117,3 +137,13 @@ class State(rx.State):
 
     def set_sort(self, sort: str) -> None:
         self.sort_by = sort
+
+    def run_ai_insight(self) -> None:
+        """Generative head-to-head insight for the selected set. Event handler —
+        runs with real attribute values, so len()/list() work normally."""
+        from valoric.ai.insights import compare_vehicles
+
+        if len(self.selected_frames) >= 2:
+            self.insight = compare_vehicles(self.selected_frames)
+        else:
+            self.insight = "Select at least two vehicles to generate an insight."

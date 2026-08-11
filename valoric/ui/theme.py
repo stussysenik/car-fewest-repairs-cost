@@ -111,6 +111,21 @@ FONTS = {
     ),
 }
 
+# ── Reflex spacing scale (numeric "0"–"9") ───────────────────────────────
+# Reflex 0.9 spacing/gap props accept the literal scale 0–9, not rem. Map our
+# semantic names to that scale so components never pass raw rem into a spacing
+# prop. Padding props accept any CSS string, so SPACE (rem) is still used there.
+REFLEX_SPACE = {
+    "0": "0", "1": "1", "2": "2", "3": "3", "4": "4",
+    "5": "5", "6": "6", "8": "7", "10": "8", "12": "9",
+}
+
+
+def gap(size: str = "4") -> str:
+    """A spacing/gap prop value on the Reflex numeric scale."""
+    return REFLEX_SPACE.get(size, size)
+
+
 # ── Radii / shadows (minimal) ─────────────────────────────────────────────
 RADIUS = {"sm": "4px", "md": "8px", "lg": "12px", "pill": "9999px"}
 SHADOW = {

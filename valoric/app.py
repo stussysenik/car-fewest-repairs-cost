@@ -12,11 +12,12 @@ system (theme.py), 100% responsive and mobile-first.
 from __future__ import annotations
 
 import reflex as rx
+import reflex.components.el as el
+from reflex_base.breakpoints import Breakpoints
 
-from valoric.ai.insights import compare_vehicles
 from valoric.ui import components as c
 from valoric.ui.state import State
-from valoric.ui.theme import PALETTE, RADIUS, SPACE, font
+from valoric.ui.theme import PALETTE, RADIUS, SPACE, font, gap
 
 
 # ── Design tokens used directly in this file ──────────────────────────────
@@ -28,8 +29,7 @@ from valoric.ui.theme import PALETTE, RADIUS, SPACE, font
 def header() -> rx.Component:
     """Brand + tagline. Quiet, confident, the first thing you read."""
     return rx.hstack(
-        rx.heading("Valoric", size="xl", font_weight="800",
-                    color=PALETTE["text"], letter_spacing="-0.02em"),
+        c.heading("Valoric", size="f3", weight="800"),
         rx.text("Car Intelligence", font_size=font("f4")["font_size"],
                  color=PALETTE["text-muted"], font_weight="500"),
         rx.spacer(),
@@ -40,7 +40,7 @@ def header() -> rx.Component:
         padding_y=SPACE["4"],
         border_bottom=f"1px solid {PALETTE['border']}",
         align_items="baseline",
-        spacing=SPACE["3"],
+        spacing=gap("3"),
     )
 
 
@@ -61,7 +61,9 @@ def filter_rail() -> rx.Component:
         ),
         rx.cond(
             State.query,
-            rx.text(f"{State.result_count} match{'es' if State.result_count != 1 else ''}",
+            rx.text(rx.cond(State.result_count != 1,
+                            f"{State.result_count} matches",
+                            f"{State.result_count} match"),
                     font_size=font("f7")["font_size"], color=PALETTE["text-faint"]),
             rx.box(),
         ),
@@ -70,24 +72,24 @@ def filter_rail() -> rx.Component:
         rx.hstack(
             *[_filter_chip(label, val, State.aspiration_filter, State.set_aspiration_filter)
               for label, val in [("All", "all"), ("Naturally aspirated", "natural"), ("Turbo / forced", "forced")]],
-            wrap="wrap", spacing=SPACE["2"],
+            wrap="wrap", spacing=gap("2"),
         ),
         c.label("Drivetrain"),
         rx.hstack(
             *[_filter_chip(label, val, State.drivetrain_filter, State.set_drivetrain_filter)
               for label, val in [("All", "all"), ("FWD", "fwd"), ("AWD / 4WD", "awd")]],
-            wrap="wrap", spacing=SPACE["2"],
+            wrap="wrap", spacing=gap("2"),
         ),
         c.label(f"Budget max ${State.max_budget:,}"),
         rx.slider(
             min=5000, max=40000, step=1000,
-            value=State.max_budget, on_change=State.set_max_budget,
+            value=[State.max_budget], on_change=State.set_max_budget,
             width="100%", color_scheme="blue",
         ),
         c.label(f"Min reliability {State.min_reliability}"),
         rx.slider(
             min=0.0, max=5.0, step=0.5,
-            value=State.min_reliability, on_change=State.set_min_reliability,
+            value=[State.min_reliability], on_change=State.set_min_reliability,
             width="100%", color_scheme="blue",
         ),
         rx.checkbox("Clears 200,000 km", checked=State.only_200k,
@@ -100,7 +102,7 @@ def filter_rail() -> rx.Component:
             width="100%",
         ),
         align_items="start",
-        spacing=SPACE["3"],
+        spacing=gap("3"),
         padding=SPACE["5"],
         bg=PALETTE["bg-subtle"],
         border_radius=RADIUS["md"],
@@ -130,9 +132,12 @@ def _filter_chip(label: str, value: str, current: rx.Var, setter) -> rx.Componen
 
 def vehicle_card(frame: VehicleFrame) -> rx.Component:
     """One result. The TCO is the hero number; reliability and NA status are the
-    key signals; a select control feeds the comparison panel."""
+    key signals; a select control feeds the comparison panel.
+
+    NOTE: inside rx.foreach, `frame` is a Var, so every conditional on a frame
+    attribute uses rx.cond (never a Python ternary) — ternaries on Vars raise
+    VarTypeError at compile time."""
     is_selected = State.selected_ids.contains(frame.vehicle_id)
-    tone = "positive" if frame.is_naturally_aspirated else "warn"
     return rx.vstack(
         rx.hstack(
             rx.vstack(
@@ -143,8 +148,11 @@ def vehicle_card(frame: VehicleFrame) -> rx.Component:
                 align_items="start", spacing="0",
             ),
             rx.spacer(),
-            c.badge("selected" if is_selected else "select",
-                    tone="accent" if is_selected else "neutral"),
+            rx.cond(
+                is_selected,
+                c.badge("selected", tone="accent"),
+                c.badge("select", tone="neutral"),
+            ),
             width="100%", align_items="start",
         ),
         # hero stat: total cost of ownership
@@ -160,49 +168,51 @@ def vehicle_card(frame: VehicleFrame) -> rx.Component:
             ),
             rx.spacer(),
             rx.vstack(
-                c.badge("naturally aspirated" if frame.is_naturally_aspirated else "turbo / forced",
-                        tone=tone),
+                rx.cond(
+                    frame.is_naturally_aspirated,
+                    c.badge("naturally aspirated", tone="positive"),
+                    c.badge("turbo / forced", tone="warn"),
+                ),
                 rx.cond(
                     frame.rated_to_200k,
                     c.badge("200k+ km", tone="positive"),
                     rx.box(),
                 ),
-                align_items="end", spacing=SPACE["2"],
+                align_items="end", spacing=gap("2"),
             ),
             width="100%", padding_y=SPACE["3"],
         ),
         # reliability bar
         rx.vstack(
             c.label(f"Reliability {frame.reliability_score} / 5"),
-            c.signal_bar(frame.reliability_score, 5.0,
-                         tone="positive" if frame.reliability_score >= 4 else "warn"),
+            rx.cond(
+                frame.reliability_score >= 4,
+                c.signal_bar((frame.reliability_score / 5.0) * 100, tone="positive"),
+                c.signal_bar((frame.reliability_score / 5.0) * 100, tone="warn"),
+            ),
             align_items="start", spacing="0", width="100%",
         ),
         c.divider_spacer(),
         # failure intelligence (the one-step-ahead differentiator)
         rx.cond(
-            frame.common_failure_points,
+            frame.common_failure_points.length() > 0,
             rx.vstack(
                 c.label("One step ahead — typical failures"),
-                rx.text(
-                    frame.common_failure_points.to_string()
-                    if hasattr(frame.common_failure_points, "to_string")
-                    else ", ".join(frame.common_failure_points),
-                    font_size=font("f6")["font_size"], color=PALETTE["text-muted"],
-                ),
+                rx.text(f"{frame.common_failure_points}",
+                        font_size=font("f6")["font_size"], color=PALETTE["text-muted"]),
                 rx.text(f"usually around {frame.failure_mileage_typical:,} km",
                         font_size=font("f7")["font_size"], color=PALETTE["text-faint"]),
-                align_items="start", spacing=SPACE["1"],
+                align_items="start", spacing=gap("1"),
             ),
             rx.vstack(
                 c.label("One step ahead"),
                 rx.text("No widely reported failures — boring is beautiful.",
                         font_size=font("f6")["font_size"], color=PALETTE["positive"]),
-                align_items="start", spacing=SPACE["1"],
+                align_items="start", spacing=gap("1"),
             ),
         ),
         align_items="start",
-        spacing=SPACE["2"],
+        spacing=gap("2"),
         padding=SPACE["5"],
         bg=PALETTE["bg"],
         border=f"1px solid {PALETTE['border-strong']}",
@@ -228,7 +238,7 @@ def comparison_panel() -> rx.Component:
                     rx.spacer(),
                     rx.cond(
                         State.selected_ids.length() > 1,
-                        c.ghost_button("AI insight", on_click=run_ai_insight),
+                        c.ghost_button("AI insight", on_click=State.run_ai_insight),
                         rx.box(),
                     ),
                     c.ghost_button("Clear", on_click=State.clear_selection),
@@ -243,12 +253,12 @@ def comparison_panel() -> rx.Component:
                         c.label("Generative insight"),
                         rx.text(State.insight, font_size=font("f6")["font_size"],
                                  color=PALETTE["text-muted"], white_space="pre-wrap"),
-                        align_items="start", spacing=SPACE["2"], width="100%",
+                        align_items="start", spacing=gap("2"), width="100%",
                         padding_top=SPACE["4"],
                     ),
                     rx.box(),
                 ),
-                align_items="start", spacing=SPACE["4"], width="100%",
+                align_items="start", spacing=gap("4"), width="100%",
             ),
         ),
         rx.box(),
@@ -257,17 +267,17 @@ def comparison_panel() -> rx.Component:
 
 def _comparison_table() -> rx.Component:
     """Compact head-to-head of the selected vehicles across the key numbers."""
-    return rx.table(
-        rx.thead(
-            rx.tr(
-                rx.th(""),
-                rx.foreach(State.selected_frames, lambda f: rx.th(
+    return el.table(
+        el.thead(
+            el.tr(
+                el.th(""),
+                rx.foreach(State.selected_frames, lambda f: el.th(
                     f.name, font_size=font("f6")["font_size"],
                     color=PALETTE["text"], font_weight="600",
                 )),
             )
         ),
-        rx.tbody(
+        el.tbody(
             _table_row("Price", lambda f: f"${f.typical_used_price:,}"),
             _table_row("Engine", lambda f: f"{f.engine_code} {f.engine_type}"),
             _table_row("Aspiration", lambda f: f.aspiration),
@@ -282,21 +292,14 @@ def _comparison_table() -> rx.Component:
 
 
 def _table_row(label: str, fn, emphasize: bool = False) -> rx.Component:
-    return rx.tr(
-        rx.td(label, font_weight="600", color=PALETTE["text-muted"]),
-        rx.foreach(State.selected_frames, lambda f: rx.td(
+    return el.tr(
+        el.td(label, font_weight="600", color=PALETTE["text-muted"]),
+        rx.foreach(State.selected_frames, lambda f: el.td(
             fn(f),
             font_weight="700" if emphasize else "400",
             color=PALETTE["text"] if emphasize else PALETTE["text-muted"],
         )),
     )
-
-
-def run_ai_insight() -> None:
-    """Trigger the generative comparison for the selected set."""
-    frames = State.selected_frames
-    if len(frames) >= 2:
-        State.insight = compare_vehicles(frames)
 
 
 # ── Page assembly ─────────────────────────────────────────────────────────
@@ -310,28 +313,29 @@ def index() -> rx.Component:
             c.text("Simple engineering, proven reliability, the all-in cost — "
                    "and the failures that catch buyers off guard.",
                    size="f5"),
-            spacing=SPACE["2"], padding_y=SPACE["6"],
+            spacing=gap("2"), padding_y=SPACE["6"],
         ),
         # responsive grid: rail on top for mobile, side for desktop
         rx.flex(
             # filter rail — full width on mobile, fixed column on desktop
-            rx.box(filter_rail(), width="100%", flex_basis=["100%", "100%", "30%"],
-                   min_width=["100%", "100%", "16rem"]),
+            rx.box(filter_rail(), width="100%",
+                   flex_basis=Breakpoints(initial="100%", md="30%"),
+                   min_width=Breakpoints(initial="100%", md="16rem")),
             # main column: cards + compare panel
             rx.vstack(
                 rx.foreach(State.sorted_frames, vehicle_card),
                 rx.cond(
                     State.sorted_frames.length() == 0,
                     c.card(c.text("No vehicles match yet — widen the filters.",
-                                  color=PALETTE["text-muted"])),
+                                  color="text-muted")),
                     rx.box(),
                 ),
                 comparison_panel(),
-                align_items="start", spacing=SPACE["4"], width="100%",
+                align_items="start", spacing=gap("4"), width="100%",
             ),
-            direction=["column", "column", "row"],
+            direction=Breakpoints(initial="column", md="row"),
             align_items="start",
-            gap=SPACE["5"],
+            gap=gap("5"),
             width="100%",
         ),
         # footer
@@ -352,8 +356,5 @@ style = {
     "background_color": PALETTE["bg"],
 }
 
-app = rx.App(
-    style=style,
-    theme=rx.theme(appearance="light", accent_color="blue", radius="medium"),
-)
+app = rx.App(style=style)
 app.add_page(index, route="/", title="Valoric Car Intelligence")

@@ -1,3 +1,7 @@
+assets/external/
+.web
+*.db
+.states
 # Python
 __pycache__/
 *.py[cod]
@@ -20,6 +24,7 @@ env/
 # Reflex
 .web/
 *.pyi
+reflex.lock/
 
 # Editor / OS
 .vscode/
