@@ -78,28 +78,19 @@ class VehicleFrame:
 
     tags: FrozenSet[str] = field(default_factory=frozenset)
 
-    # --- Derived accessors (pure, no mutation) ---
+    # --- Derived accessors (computed in post_init, no mutation) ---
+    name: str = field(init=False)
+    full_name: str = field(init=False)
+    is_naturally_aspirated: bool = field(init=False)
+    total_cost_150k: int = field(init=False)
+    mpg_combined: float = field(init=False)
 
-    @property
-    def name(self) -> str:
-        return f"{self.year} {self.make} {self.model} {self.trim}"
-
-    @property
-    def full_name(self) -> str:
-        return f"{self.year} {self.make} {self.model} {self.trim} ({self.engine_code})"
-
-    @property
-    def is_naturally_aspirated(self) -> bool:
-        return self.aspiration == "natural"
-
-    @property
-    def total_cost_150k(self) -> int:
-        """Purchase + estimated repair over 150k km — the headline TCO number."""
-        return self.typical_used_price + self.repair_cost_per_150k
-
-    @property
-    def mpg_combined(self) -> float:
-        return round((self.mpg_city + self.mpg_highway) / 2.0, 1)
+    def __post_init__(self):
+        object.__setattr__(self, 'name', f"{self.year} {self.make} {self.model} {self.trim}")
+        object.__setattr__(self, 'full_name', f"{self.year} {self.make} {self.model} {self.trim} ({self.engine_code})")
+        object.__setattr__(self, 'is_naturally_aspirated', self.aspiration == "natural")
+        object.__setattr__(self, 'total_cost_150k', self.typical_used_price + self.repair_cost_per_150k)
+        object.__setattr__(self, 'mpg_combined', round((self.mpg_city + self.mpg_highway) / 2.0, 1))
 
 
 def make_vehicle_id(make: str, model: str, trim: str, year: int) -> str:

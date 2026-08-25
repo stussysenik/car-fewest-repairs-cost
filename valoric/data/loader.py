@@ -19,7 +19,8 @@ def load_seed() -> list[VehicleFrame]:
     Validates that every required key is present (fail fast on a bad row) and
     freezes the tag set so every frame is fully immutable on return."""
     frames: list[VehicleFrame] = []
-    required = set(VehicleFrame.__dataclass_fields__.keys()) - {"tags"}
+    import dataclasses
+    required = {f.name for f in dataclasses.fields(VehicleFrame) if f.init} - {"tags"}
     for row in SEED_VEHICLES:
         missing = required - row.keys()
         if missing:
